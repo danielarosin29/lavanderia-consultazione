@@ -23,6 +23,10 @@
   .badge.lavorato { background: #27ae60; }
   .badge.in-lavanderia { background: #e67e22; }
   .nessun { text-align: center; color: #888; padding: 20px; font-size: 14px; }
+  .riga { display: flex; gap: 8px; margin-bottom: 10px; }
+  .riga input { margin-bottom: 0; flex: 1; min-width: 0; }
+  .mic { width: 52px; flex: none; background: #1a5276; color: white; font-size: 20px; padding: 0; }
+  .mic.attivo { background: #c0392b; }
   .separatore { text-align: center; font-size: 13px; color: #888; margin: 10px 0; }
 </style>
 </head>
@@ -32,16 +36,25 @@
 
 <div class="sezione">
   <label>Cerca per cliente</label>
-  <input type="text" id="filtroCliente" placeholder="Nome cliente..." oninput="filtra()">
+  <div class="riga">
+    <input type="text" id="filtroCliente" placeholder="Nome cliente..." oninput="filtra()">
+    <button type="button" class="mic" onclick="micNome(this)">🎤</button>
+  </div>
 </div>
 
 <div class="separatore">oppure</div>
 
 <div class="sezione">
   <label>Data ritiro dal</label>
-  <input type="date" id="dataDal" onchange="filtra()">
+  <div class="riga">
+    <input type="date" id="dataDal" onchange="filtra()">
+    <button type="button" class="mic" onclick="micData(this,'dataDal')">🎤</button>
+  </div>
   <label>Data ritiro al</label>
-  <input type="date" id="dataAl" onchange="filtra()">
+  <div class="riga">
+    <input type="date" id="dataAl" onchange="filtra()">
+    <button type="button" class="mic" onclick="micData(this,'dataAl')">🎤</button>
+  </div>
 </div>
 
 <button class="btn-reset" onclick="reset()">Azzera filtri</button>
@@ -149,6 +162,78 @@ function reset() {
   document.getElementById("dataDal").value = "";
   document.getElementById("dataAl").value = "";
   mostra(tuttiICapi);
+}
+
+// ---------- MICROFONO ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let riconoscimento = null;
+
+function ascolta(btn, quandoHaCapito) {
+  if (!SR) {
+    alert("Il microfono non è supportato da questo browser. Usa Chrome (Android) o Safari (iPhone).");
+    return;
+  }
+  if (riconoscimento) {            // secondo tocco = stop
+    riconoscimento.stop();
+    return;
+  }
+  const r = new SR();
+  r.lang = "it-IT";
+  r.continuous = false;
+  r.interimResults = true;         // riceve il testo mentre parli
+  r.maxAlternatives = 1;
+  let ultimoTesto = "";
+  let timer = null;
+  btn.classList.add("attivo");
+
+  r.onresult = e => {
+    ultimoTesto = Array.from(e.results).map(x => x[0].transcript).join(" ");
+    clearTimeout(timer);
+    timer = setTimeout(() => r.stop(), 1200);   // 1,2 secondi di silenzio = stop automatico
+  };
+  r.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      alert("Microfono bloccato: consenti l'accesso al microfono per questa pagina.");
+    }
+  };
+  r.onend = () => {
+    clearTimeout(timer);
+    btn.classList.remove("attivo");
+    riconoscimento = null;
+    if (ultimoTesto) quandoHaCapito(ultimoTesto);
+  };
+  // se non senti nulla per 8 secondi, si ferma da solo
+  timer = setTimeout(() => r.stop(), 8000);
+  riconoscimento = r;
+  r.start();
+}
+
+function micNome(btn) {
+  ascolta(btn, testo => {
+    document.getElementById("filtroCliente").value = testo.replace(/[.,;!?]+$/g, "").trim();
+    filtra();
+  });
+}
+
+function micData(btn, idCampo) {
+  ascolta(btn, testo => {
+    const pulito = testo.replace(/(\d)\.(\d{3})\b/g, "$1$2");   // "2.026" -> "2026"
+    const n = pulito.match(/\d+/g);
+    if (!n || n.length < 3) {
+      alert('Non ho capito la data: "' + testo + '". Di\' giorno, mese e anno a numeri, per esempio 15 11 2026.');
+      return;
+    }
+    let g = Number(n[0]), m = Number(n[1]), a = Number(n[2]);
+    if (a < 100) a += 2000;
+    const d = new Date(a, m - 1, g);
+    if (d.getFullYear() !== a || d.getMonth() !== m - 1 || d.getDate() !== g) {
+      alert('La data "' + testo + '" non è valida. Riprova.');
+      return;
+    }
+    const p = x => String(x).padStart(2, "0");
+    document.getElementById(idCampo).value = a + "-" + p(m) + "-" + p(g);
+    filtra();
+  });
 }
 
 caricaDati();
