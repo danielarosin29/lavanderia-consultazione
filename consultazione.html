@@ -178,34 +178,48 @@ function ascolta(btn, quandoHaCapito) {
     return;
   }
   const r = new SR();
+  riconoscimento = r;              // occupato subito, evita doppi avvii
   r.lang = "it-IT";
   r.continuous = false;
   r.interimResults = true;         // riceve il testo mentre parli
   r.maxAlternatives = 1;
   let ultimoTesto = "";
+  let errore = "";
   let timer = null;
   btn.classList.add("attivo");
 
   r.onresult = e => {
-    ultimoTesto = Array.from(e.results).map(x => x[0].transcript).join(" ");
+    let t = "";
+    for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + " ";
+    ultimoTesto = t.trim();
     clearTimeout(timer);
-    timer = setTimeout(() => r.stop(), 1200);   // 1,2 secondi di silenzio = stop automatico
+    timer = setTimeout(() => { try { r.stop(); } catch (x) {} }, 1200);   // 1,2 s di silenzio = stop
   };
-  r.onerror = e => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      alert("Microfono bloccato: consenti l'accesso al microfono per questa pagina.");
-    }
-  };
+  r.onerror = e => { errore = e.error; };
   r.onend = () => {
     clearTimeout(timer);
     btn.classList.remove("attivo");
     riconoscimento = null;
-    if (ultimoTesto) quandoHaCapito(ultimoTesto);
+    if (ultimoTesto) {
+      quandoHaCapito(ultimoTesto);
+    } else if (errore === "not-allowed" || errore === "service-not-allowed") {
+      alert("Microfono bloccato: consenti l'accesso al microfono per questa pagina.");
+    } else if (errore === "no-speech" || errore === "") {
+      alert("Non ho sentito niente. Tocca il microfono e parla subito.");
+    } else {
+      alert("Errore del microfono: " + errore);
+    }
   };
   // se non senti nulla per 8 secondi, si ferma da solo
-  timer = setTimeout(() => r.stop(), 8000);
-  riconoscimento = r;
-  r.start();
+  timer = setTimeout(() => { try { r.stop(); } catch (x) {} }, 8000);
+  // piccola pausa prima di partire: dopo il primo uso alcuni telefoni non sono pronti subito
+  setTimeout(() => {
+    try { r.start(); } catch (x) {
+      btn.classList.remove("attivo");
+      riconoscimento = null;
+      alert("Il microfono non parte, riprova.");
+    }
+  }, 300);
 }
 
 function micNome(btn) {
